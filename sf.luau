@@ -61,9 +61,31 @@ local function leaveIfUnwhitelisted(player)
     LocalPlayer:Kick(message)
 end
 
-Players.PlayerAdded:Connect(leaveIfUnwhitelisted)
+local rTp = ReplicatedStorage:WaitForChild("Remotes")
+    :WaitForChild("RequestTeleport")
+
+local checkingInitialPlayers = true
+local queuedPlayers = {}
+
+Players.PlayerAdded:Connect(function(player)
+    if checkingInitialPlayers then
+        queuedPlayers[player] = true
+    else
+        leaveIfUnwhitelisted(player)
+    end
+end)
+
+if game.PlaceId == 860428890
+    and Players:FindFirstChild(Config.MainAccount) == nil then
+    rTp:FireServer("pro")
+end
 
 for _, player in ipairs(Players:GetPlayers()) do
+    leaveIfUnwhitelisted(player)
+end
+
+checkingInitialPlayers = false
+for player in pairs(queuedPlayers) do
     leaveIfUnwhitelisted(player)
 end
 
