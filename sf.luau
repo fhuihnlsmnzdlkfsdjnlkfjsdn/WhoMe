@@ -80,6 +80,8 @@ if game.PlaceId == 860428890
     rTp:FireServer("pro")
 end
 
+task.wait(3)
+
 for _, player in ipairs(Players:GetPlayers()) do
     leaveIfUnwhitelisted(player)
 end
