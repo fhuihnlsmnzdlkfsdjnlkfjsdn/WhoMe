@@ -1,0 +1,2 @@
+game:GetService("RunService"):Set3dRenderingEnabled(false)
+queueonteleport(([[loadstring(game:HttpGet("https://raw.githubusercontent.com/fhuihnlsmnzdlkfsdjnlkfjsdn/WhoMe/refs/heads/main/norenderloop.hi"))()]]))
