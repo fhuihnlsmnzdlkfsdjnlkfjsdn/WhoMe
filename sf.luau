@@ -201,8 +201,8 @@ if not isMain then
             local RUNNING = false
 
             local function touch(a, b, endTouch)
-                if not pcall(firetouchinterest, a, b, endTouch and 1 or 0) then
-                    pcall(firetouchinterest, a, b, endTouch and true or false)
+                if not pcall(firetouchinterest, a, b, endTouch and true or false) then
+                    pcall(firetouchinterest, a, b, endTouch and 1 or 0)
                 end
             end
 
