@@ -140,7 +140,35 @@ if not isMain then
             if not Remotes then return end
             local PermitSpectate = Remotes:WaitForChild("PermitSpectate", 15)
             local RequestGhostSpawn = Remotes:WaitForChild("RequestGhostSpawn", 15)
+            local ExitGhost = Remotes:WaitForChild("ExitGhost", 15)
             if not (PermitSpectate and RequestGhostSpawn) then return end
+
+            local EXIT_TARGET = 14
+            local exited = false
+
+            local function readAmount(root)
+                local gui = root and root:FindFirstChild("ScreenGui")
+                local ui = gui and gui:FindFirstChild("UI")
+                local gc = ui and ui:FindFirstChild("GhostCoins")
+                local lbl = gc and gc:FindFirstChild("ImageLabel")
+                if not lbl then return nil end
+                return tonumber(lbl.amount) or tonumber(lbl.Text)
+            end
+
+            local function getCoinCount()
+                local n = readAmount(LocalPlayer:FindFirstChild("PlayerGui"))
+                if n then return n end
+                return readAmount(StarterGui) or 0
+            end
+
+            local function maybeExit()
+                if exited or not ExitGhost then return end
+                if getCoinCount() >= EXIT_TARGET then
+                    exited = true
+                    pcall(function() ExitGhost:FireServer() end)
+                    notify("Ghost Farm", tostring(EXIT_TARGET) .. " coins reached - exiting ghost", 4)
+                end
+            end
 
             local lastSpawn = 0
             local function requestGhost()
@@ -164,6 +192,7 @@ if not isMain then
             PermitSpectate.OnClientEvent:Connect(requestGhost)
             LocalPlayer.CharacterAdded:Connect(function()
                 task.wait(1)
+                exited = false
                 requestGhost()
             end)
 
@@ -172,7 +201,7 @@ if not isMain then
             local RUNNING = false
 
             local function touch(a, b, endTouch)
-                if not pcall(firetouchinterest, a, b, endTouch and true or false) then
+                if not pcall(firetouchinterest, a, b, endTouch and 1 or 0) then
                     pcall(firetouchinterest, a, b, endTouch and true or false)
                 end
             end
@@ -200,6 +229,8 @@ if not isMain then
                                 touch(hrp, part, true)
                                 task.wait(0)
                             end
+                            maybeExit()
+                            if exited then break end
                         end
                     end
                 end
