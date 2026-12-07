@@ -146,13 +146,26 @@ if not isMain then
             local EXIT_TARGET = 14
             local exited = false
 
+            local function parse(v)
+                if type(v) == "number" then return v end
+                if type(v) ~= "string" then return nil end
+                local digits = v:match("%d+")
+                return digits and tonumber(digits) or nil
+            end
+
             local function readAmount(root)
                 local gui = root and root:FindFirstChild("ScreenGui")
                 local ui = gui and gui:FindFirstChild("UI")
                 local gc = ui and ui:FindFirstChild("GhostCoins")
                 local lbl = gc and gc:FindFirstChild("ImageLabel")
                 if not lbl then return nil end
-                return tonumber(lbl.amount) or tonumber(lbl.Text)
+
+                local amt = lbl:FindFirstChild("amount") or lbl:FindFirstChild("Amount")
+                if amt then
+                    return parse(amt.Text) or parse(amt:GetAttribute("amount"))
+                end
+
+                return parse(lbl:GetAttribute("amount"))
             end
 
             local function getCoinCount()
@@ -201,8 +214,8 @@ if not isMain then
             local RUNNING = false
 
             local function touch(a, b, endTouch)
-                if not pcall(firetouchinterest, a, b, endTouch and true or false) then
-                    pcall(firetouchinterest, a, b, endTouch and 1 or 0)
+                if not pcall(firetouchinterest, a, b, endTouch and 1 or 0) then
+                    pcall(firetouchinterest, a, b, endTouch and true or false)
                 end
             end
 
@@ -240,6 +253,7 @@ if not isMain then
 
             while task.wait(SWEEP_DELAY) do
                 local sok, serr = pcall(sweep)
+                RUNNING = false
                 if not sok then warn("[GhostFarm]", serr) end
             end
         end)
