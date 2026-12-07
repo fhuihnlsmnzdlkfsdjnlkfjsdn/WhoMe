@@ -130,6 +130,91 @@ local isMain = (string.lower(LocalPlayer.Name) == string.lower(Config.MainAccoun
 getgenv().LastHitTime = 0
 getgenv().NextHitDelay = 0.75
 
+------------------------------------------------------------------
+-- Ghost coin farm (alts only, fully standalone)
+------------------------------------------------------------------
+if not isMain then
+    task.spawn(function()
+        pcall(function()
+            local Remotes = ReplicatedStorage:WaitForChild("Remotes", 15)
+            if not Remotes then return end
+            local PermitSpectate = Remotes:WaitForChild("PermitSpectate", 15)
+            local RequestGhostSpawn = Remotes:WaitForChild("RequestGhostSpawn", 15)
+            if not (PermitSpectate and RequestGhostSpawn) then return end
+
+            local lastSpawn = 0
+            local function requestGhost()
+                if os.clock() - lastSpawn < 1 then return end
+                lastSpawn = os.clock()
+                task.spawn(pcall, RequestGhostSpawn.InvokeServer, RequestGhostSpawn)
+            end
+
+            pcall(function()
+                if not getconnections then return end
+                for _, conn in next, getconnections(PermitSpectate.OnClientEvent) do
+                    if conn.Function then
+                        local old
+                        old = hookfunction(conn.Function, function(...)
+                            requestGhost()
+                            return old(...)
+                        end)
+                    end
+                end
+            end)
+            PermitSpectate.OnClientEvent:Connect(requestGhost)
+            LocalPlayer.CharacterAdded:Connect(function()
+                task.wait(1)
+                requestGhost()
+            end)
+
+            local SWEEP_DELAY = 0.1
+            local RETRIES = 2
+            local RUNNING = false
+
+            local function touch(a, b, endTouch)
+                if not pcall(firetouchinterest, a, b, endTouch and true or false) then
+                    pcall(firetouchinterest, a, b, endTouch and true or false)
+                end
+            end
+
+            local function coinPart(inst)
+                if inst:IsA("BasePart") then return inst end
+                return inst:FindFirstChildWhichIsA("BasePart")
+            end
+
+            local function sweep()
+                if RUNNING then return end
+                RUNNING = true
+
+                local char = LocalPlayer.Character
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                local folder = workspace:FindFirstChild("GhostCoins")
+
+                if hrp and folder then
+                    for _, obj in next, folder:GetChildren() do
+                        local part = coinPart(obj)
+                        if part and part.CanTouch and part:FindFirstChildOfClass("TouchTransmitter") then
+                            for _ = 1, RETRIES do
+                                touch(hrp, part, false)
+                                task.wait(0)
+                                touch(hrp, part, true)
+                                task.wait(0)
+                            end
+                        end
+                    end
+                end
+
+                RUNNING = false
+            end
+
+            while task.wait(SWEEP_DELAY) do
+                local sok, serr = pcall(sweep)
+                if not sok then warn("[GhostFarm]", serr) end
+            end
+        end)
+    end)
+end
+
 local function hasKnife(p)
     if not p then return false end
     local char = workspace:FindFirstChild(p.Name)
