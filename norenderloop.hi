@@ -1,2 +1,21 @@
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
+local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+
 game:GetService("RunService"):Set3dRenderingEnabled(false)
+
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "BlackScreenNoRender"
+    screenGui.IgnoreGuiInset = true
+    screenGui.DisplayOrder = -999999 -- Places it behind all standard game GUIs
+    screenGui.ResetOnSpawn = false
+    screenGui.Parent = playerGui
+
+    local blackFrame = Instance.new("Frame")
+    blackFrame.Size = UDim2.fromScale(1, 1)
+    blackFrame.BackgroundColor3 = Color3.new(0, 0, 0)
+    blackFrame.BorderSizePixel = 0
+    blackFrame.ZIndex = -999999
+    blackFrame.Parent = screenGui
+
 queueonteleport(([[loadstring(game:HttpGet("https://raw.githubusercontent.com/fhuihnlsmnzdlkfsdjnlkfjsdn/WhoMe/refs/heads/main/norenderloop.hi"))()]]))
