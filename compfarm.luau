@@ -7,7 +7,7 @@ local VirtualUser = game:GetService("VirtualUser")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
 
-queueonteleport(([[loadstring(game:HttpGet("https://raw.githubusercontent.com/fhuihnlsmnzdlkfsdjnlkfjsdn/WhoMe/refs/heads/main/compfarm .luau"))()]]))
+queueonteleport(([[loadstring(game:HttpGet("https://raw.githubusercontent.com/fhuihnlsmnzdlkfsdjnlkfjsdn/WhoMe/refs/heads/main/compfarm.luau"))()]]))
 
 local configPath = "spin.json"
 
