@@ -210,7 +210,7 @@ local function sendWebhook(round, triggerReason)
 
     local embedData = {
         ["embeds"] = { {
-            ["title"] = "Boosting Tracker - Developed by a Skid",
+            ["title"] = "Comp Boosting Tracker - Developed by a Epstein",
             ["color"] = 16744429,
             ["thumbnail"] = finalIcon ~= "" and { ["url"] = finalIcon } or nil,
             ["fields"] = {
@@ -237,8 +237,9 @@ local function sendWebhook(round, triggerReason)
     end)
 end
 
-local function _safeTeleport()
-    TeleportService:TeleportToPlaceInstance(game.PlaceId, currentJobId, LocalPlayer)
+local function safeTeleport()
+    queueonteleport([[while true do game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("comp") end]])
+    TeleportService:Teleport(379614936, LocalPlayer)
 end
 
 local function incrementRounds()
@@ -351,10 +352,7 @@ LogService.MessageOut:Connect(function(message, messageType)
                 rejoining = true
                 notify("System", "Idle or disconnect mitigation triggered. Rejoining...", 5)
                 queueonteleport([[
-                        task.wait(0.2)
-                    game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("comp")]])
-                game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("freeplay")
-            
+                safeTeleport()
             end
         end
     end
@@ -364,10 +362,7 @@ LogService.MessageOut:Connect(function(message, messageType)
             rejoining = true
             notify("Anti-Glitched Server", "Roblox SSL Connection Error Detected! Rejoining server...", 5)
             task.wait(2) 
-            queueonteleport([[
-                        task.wait(0.5)
-                    game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("comp")]])
-                game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("freeplay")
+            safeTeleport()
         end
     end
 end)
