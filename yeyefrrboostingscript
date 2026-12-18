@@ -1,0 +1,580 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
+local StarterGui = game:GetService("StarterGui")
+local LogService = game:GetService("LogService")
+local VirtualUser = game:GetService("VirtualUser")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+
+queueonteleport(([[loadstring(game:HttpGet("https://raw.githubusercontent.com/fhuihnlsmnzdlkfsdjnlkfjsdn/WhoMe/refs/heads/main/yeyefrrboostingscript.luau"))()]]))
+
+local configPath = "spin.json"
+
+if not isfile(configPath) then
+    error("Config file not found at executor workspace path: " .. configPath)
+end
+
+local ok, decoded = pcall(function()
+    return HttpService:JSONDecode(readfile(configPath))
+end)
+
+if not ok then
+    error("Could not parse " .. configPath .. " as JSON: " .. tostring(decoded))
+end
+
+local Config = decoded.config or decoded
+if type(Config) ~= "table" then
+    error("Expected spin.json to contain a JSON object")
+end
+
+local required = {"MainAccount", "SpinRadius", "SpinSpeed", "AutoRejoinRounds", "WebhookURL", "WhitelistedUserIds"}
+for _, k in ipairs(required) do
+    if Config[k] == nil then
+        error("Missing spin.config field: " .. k)
+    end
+end
+
+--// hover / throw tuning (optional; SpinRadius and SpinSpeed are unused, kept for config compat)
+local HoverHeight  = Config.HoverHeight  or 2.6   -- studs above the right shoulder for the target alt
+local StackSpacing = Config.StackSpacing or 3.5   -- only used if two alts both target the main
+local ThrowDelay   = Config.ThrowDelay   or 1.15
+local ThrowRange   = Config.ThrowRange   or 14
+
+local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+local whitelistedUserIds = {}
+for _, userId in ipairs(Config.WhitelistedUserIds) do
+    whitelistedUserIds[userId] = true
+end
+
+local leavingForUnwhitelistedPlayer = false
+
+local function leaveIfUnwhitelisted(player)
+    if game.PlaceId ~= 860428890
+        or player == LocalPlayer
+        or whitelistedUserIds[player.UserId]
+        or leavingForUnwhitelistedPlayer then
+        return
+    end
+
+    leavingForUnwhitelistedPlayer = true
+    local message = string.format("Unwhitelisted player joined: %s:%d", player.Name, player.UserId)
+    print(message)
+    LocalPlayer:Kick(message)
+end
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local rTp = Remotes:WaitForChild("RequestTeleport")
+local ThrowKnife = Remotes:WaitForChild("ThrowKnife")
+
+local checkingInitialPlayers = true
+local queuedPlayers = {}
+
+Players.PlayerAdded:Connect(function(player)
+    if checkingInitialPlayers then
+        queuedPlayers[player] = true
+    else
+        leaveIfUnwhitelisted(player)
+    end
+end)
+
+if game.PlaceId == 860428890
+    and Players:FindFirstChild(Config.MainAccount) == nil then
+    rTp:FireServer("pro")
+end
+
+task.wait(3)
+
+for _, player in ipairs(Players:GetPlayers()) do
+    leaveIfUnwhitelisted(player)
+end
+
+checkingInitialPlayers = false
+for player in pairs(queuedPlayers) do
+    leaveIfUnwhitelisted(player)
+end
+
+local LocalHumanoid
+
+local cachedClanAllTimePoints = "0"
+local cachedClanSeasonPoints = "0"
+local cachedMySeasonPoints = "0"
+local cachedMyAllTimePoints = "0"
+
+local startingMySeasonPoints = nil
+local pointsEarnedInServer = 0
+
+local requestFunc = syn and syn.request or http_request or request
+
+local function notify(title, text, duration)
+    pcall(function()
+        StarterGui:SetCore("SendNotification", {
+            Title = title,
+            Text = text,
+            Duration = duration or 3,
+        })
+    end)
+end
+
+local function characterAdded(Character)
+    if not Character then return end
+    LocalRootPart = Character:WaitForChild("HumanoidRootPart", 10)
+    LocalHumanoid = Character:WaitForChild("Humanoid", 10)
+end
+
+if LocalPlayer.Character then characterAdded(LocalPlayer.Character) end
+LocalPlayer.CharacterAdded:Connect(characterAdded)
+
+local PlayerScripts = LocalPlayer:WaitForChild("PlayerScripts", 10)
+local HitCheck = PlayerScripts and PlayerScripts:WaitForChild("localknifehandler", 10):WaitForChild("HitCheck", 10)
+
+local isMain = (string.lower(LocalPlayer.Name) == string.lower(Config.MainAccount))
+
+getgenv().LastHitTime = 0
+getgenv().NextHitDelay = ThrowDelay
+
+local function hasKnife(p)
+    if not p then return false end
+    local char = workspace:FindFirstChild(p.Name)
+    local backpack = p:FindFirstChild("Backpack")
+    local holding = char and (char:FindFirstChild("Knife") or char:FindFirstChild("Knife2"))
+    local inInv = backpack and (backpack:FindFirstChild("Knife") or backpack:FindFirstChild("Knife2"))
+    return holding or inInv
+end
+
+--// read a player's target readout from their own UI
+local function getTargetName(p)
+    local gui = p and p:FindFirstChild("PlayerGui")
+    local screenGui = gui and gui:FindFirstChild("ScreenGui")
+    local ui = screenGui and screenGui:FindFirstChild("UI")
+    local targetFrame = ui and ui:FindFirstChild("Target")
+    if not (targetFrame and targetFrame.Visible) then return nil end
+    local text = targetFrame:FindFirstChild("TargetText")
+    if not text or text.Text == "" then return nil end
+    return text.Text
+end
+
+local function targetsMain(p)
+    local name = getTargetName(p)
+    return name ~= nil and string.lower(name) == string.lower(Config.MainAccount)
+end
+
+--// this alt is the main's target -> hover. Slot index only matters if several alts target the main.
+local myStackIndex = 0
+task.spawn(function()
+    while true do
+        task.wait(0.25)
+        local n = 0
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.UserId < LocalPlayer.UserId and targetsMain(p) then
+                n += 1
+            end
+        end
+        myStackIndex = n
+    end
+end)
+
+--// equip helper for the main
+local lastEquip = 0
+local function ensureKnifeEquipped()
+    local char = LocalPlayer.Character
+    if not char then return false end
+    if char:FindFirstChild("Knife") or char:FindFirstChild("Knife2") then return true end
+
+    local now = os.clock()
+    if now - lastEquip < 1 then return false end
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local bp = LocalPlayer:FindFirstChild("Backpack")
+    local tool = bp and (bp:FindFirstChild("Knife") or bp:FindFirstChild("Knife2"))
+    if hum and tool then
+        lastEquip = now
+        hum:EquipTool(tool)
+    end
+    return false
+end
+
+--// resting transparency per tool, captured before any throw hides it
+local restingTransparency = {}
+
+local throwAnim
+local function getThrowAnim(tool)
+    if throwAnim and throwAnim.Animation and throwAnim.Animation.Parent then
+        return throwAnim
+    end
+    local anim = tool:FindFirstChild("R15Animations") and tool.R15Animations:FindFirstChild("Throw")
+        or tool:FindFirstChild("Throw")
+    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+    if anim and hum then
+        throwAnim = hum:LoadAnimation(anim)
+    end
+    return throwAnim
+end
+
+--// real throw through the ThrowKnife remote (mirrors knifeScript's throw branch)
+local lastThrow = 0
+local function throwAt(targetChar)
+    if not targetChar then return false end
+
+    local char = LocalPlayer.Character
+    local tool = char and (char:FindFirstChild("Knife") or char:FindFirstChild("Knife2"))
+    if not tool then return false end
+
+    local handle = tool:FindFirstChild("Handle")
+    local deco = handle and handle:FindFirstChild("KnifeDecorationHandle")
+    if not handle or not deco then return false end
+
+    local now = os.clock()
+    if now - lastThrow < ThrowDelay then return false end
+    if deco.Transparency >= 0.6 and now - lastThrow < (ThrowDelay + 2) then return false end
+
+    -- capture the real resting transparency once, before anything hides the knife
+    local rest = restingTransparency[tool]
+    if rest == nil and deco.Transparency < 0.6 then
+        rest = deco.Transparency
+        restingTransparency[tool] = rest
+    end
+    rest = rest or 0
+
+    local part = targetChar:FindFirstChild("Head")
+        or targetChar:FindFirstChild("UpperTorso")
+        or targetChar:FindFirstChild("Torso")
+        or targetChar:FindFirstChild("HumanoidRootPart")
+    if not part then return false end
+
+    local rot = 0
+    local rv = tool:FindFirstChild("RotateValue")
+    if rv then rot = rv.Value end
+    local orient = tool:FindFirstChild("throwOrientation")
+    if orient then rot = orient.Value end
+
+    ThrowKnife:FireServer(part, rest, rot)
+    lastThrow = now
+
+    -- mirror the client: restore the handle after the flight window
+    task.delay(1, function()
+        if deco.Parent then
+            deco.Transparency = rest
+        end
+    end)
+
+    if handle:FindFirstChild("Swoosh") then
+        handle.Swoosh.Pitch = math.random(1100, 1300) / 1000
+        handle.Swoosh:Play()
+    end
+
+    local anim = getThrowAnim(tool)
+    if anim then
+        anim:Play(0.1, 1, 3)
+    end
+
+    return true
+end
+
+if shared.spizz then
+    shared.spizz:Disconnect()
+end
+
+shared.spizz = RunService.Heartbeat:Connect(function()
+    pcall(function()
+        if not LocalRootPart then return end
+
+        local MainPlayer = Players:FindFirstChild(Config.MainAccount)
+        local MainCharacter = MainPlayer and workspace:FindFirstChild(MainPlayer.Name)
+        local MainRootPart = MainCharacter and MainCharacter:FindFirstChild("HumanoidRootPart")
+
+        if not isMain then
+            --// only the alt that has the main as its target hovers
+            if targetsMain(LocalPlayer) and MainRootPart and MainCharacter then
+                workspace.Gravity = -2
+                if LocalHumanoid then
+                    LocalHumanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+                end
+
+                local shoulder = MainCharacter:FindFirstChild("RightUpperArm")
+                    or MainCharacter:FindFirstChild("Right Arm")
+                    or MainRootPart
+
+                local height = HoverHeight + (myStackIndex * StackSpacing)
+                local basePos = shoulder.Position + Vector3.new(0, height, 0)
+                local targetCFrame = CFrame.lookAt(basePos, MainRootPart.Position + Vector3.new(0, 1, 0))
+
+                LocalRootPart.CFrame = LocalRootPart.CFrame:Lerp(targetCFrame, 0.9)
+                LocalRootPart.AssemblyLinearVelocity = Vector3.zero
+                LocalRootPart.AssemblyAngularVelocity = Vector3.zero
+            else
+                --// not the main's target: stay grounded and out of the way
+                workspace.Gravity = 196.2
+            end
+        else
+            workspace.Gravity = 196.2
+
+            if hasKnife(LocalPlayer) then
+                ensureKnifeEquipped()
+
+                if HitCheck then
+                    local targetName = getTargetName(LocalPlayer)
+
+                    if targetName then
+                        local TargetPlayer = Players:FindFirstChild(targetName)
+                        local TargetCharacter = TargetPlayer and workspace:FindFirstChild(TargetPlayer.Name)
+                        local TargetRootPart = TargetCharacter and TargetCharacter:FindFirstChild("HumanoidRootPart")
+
+                        --// only throw at the one we are actually allowed to kill
+                        if TargetRootPart and hasKnife(TargetPlayer) then
+                            if os.clock() - getgenv().LastHitTime > getgenv().NextHitDelay then
+                                if (LocalRootPart.Position - TargetRootPart.Position).Magnitude < ThrowRange then
+                                    local thrown = throwAt(TargetCharacter)
+                                    if not thrown then
+                                        HitCheck:Fire(TargetCharacter)
+                                    end
+                                    getgenv().LastHitTime = os.clock()
+                                    getgenv().NextHitDelay = ThrowDelay
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+end)
+
+local currentJobId = game.JobId
+local rounds = 0
+local rejoining = false
+local scriptReady = false
+
+local function sendWebhook(round, triggerReason)
+    if not isMain then return end
+    if Config.WebhookURL == "" or not requestFunc then return end
+
+    local playerList = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        table.insert(playerList, p.Name)
+    end
+    local serverPlayersText = table.concat(playerList, ", ")
+
+    local statusText = "Completed round " .. tostring(round)
+    if triggerReason then
+        statusText = triggerReason
+    end
+
+    local avatarUrl = "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=" .. tostring(LocalPlayer.UserId) .. "&size=150x150&format=Png&isCircular=false"
+    local finalIcon = ""
+
+    pcall(function()
+        local response = requestFunc({
+            Url = avatarUrl,
+            Method = "GET"
+        })
+        if response and response.Body then
+            local data = HttpService:JSONDecode(response.Body)
+            if data and data.data and data.data[1] and data.data[1].imageUrl then
+                finalIcon = data.data[1].imageUrl
+            end
+        end
+    end)
+
+    local embedData = {
+        ["embeds"] = { {
+            ["title"] = "Boosting Tracker - Developed by a Skid",
+            ["color"] = 16744429,
+            ["thumbnail"] = finalIcon ~= "" and { ["url"] = finalIcon } or nil,
+            ["fields"] = {
+                { ["name"] = "Account", ["value"] = LocalPlayer.Name, ["inline"] = true },
+                { ["name"] = "Status", ["value"] = statusText, ["inline"] = true },
+                { ["name"] = "Points Earned In Server", ["value"] = tostring(pointsEarnedInServer), ["inline"] = false },
+                { ["name"] = "Clan Season Points", ["value"] = cachedClanSeasonPoints, ["inline"] = true },
+                { ["name"] = "Clan All Time Points", ["value"] = cachedClanAllTimePoints, ["inline"] = true },
+                { ["name"] = "My Season Points", ["value"] = cachedMySeasonPoints, ["inline"] = true },
+                { ["name"] = "My All-Time Points", ["value"] = cachedMyAllTimePoints, ["inline"] = true },
+                { ["name"] = "Server Players", ["value"] = "```\n" .. serverPlayersText .. "\n```", ["inline"] = false }
+            },
+            ["timestamp"] = os.date("!%Y-%m-%dT%H:%M:%SZ")
+        } }
+    }
+
+    pcall(function()
+        requestFunc({
+            Url = Config.WebhookURL,
+            Method = "POST",
+            Headers = { ["Content-Type"] = "application/json" },
+            Body = HttpService:JSONEncode(embedData)
+        })
+    end)
+end
+
+local function safeTeleport()
+    queueonteleport([[task.wait(0.1) game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("pro")]])
+    TeleportService:Teleport(379614936, LocalPlayer)
+end
+
+local function incrementRounds()
+    if not scriptReady then return end
+    rounds += 1
+
+    if rounds == 1 then
+        sendWebhook(rounds)
+    end
+
+    notify("Boost Counter", "Round " .. rounds .. " completed!", 3)
+
+    if not isMain then
+        local targetRounds = Config.AutoRejoinRounds
+        if rounds >= targetRounds and not rejoining then
+            rejoining = true
+            notify("Auto Rejoin", "Target rounds reached! Rejoining...", 5)
+            task.wait(2)
+            queueonteleport([[
+                        task.wait(0.2)
+                    game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("pro")]])
+                game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("freeplay")
+        end
+    end
+end
+
+pcall(function()
+    local SendServerClans = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("ClanRemotes", 5):WaitForChild("SendServerClans", 5)
+    SendServerClans.OnClientEvent:Connect(function(clansData)
+        if type(clansData) == "table" then
+            for _, clan in ipairs(clansData) do
+                if type(clan) == "table" then
+                    local membersList = clan[5]
+                    if type(membersList) == "table" then
+                        for _, memberData in ipairs(membersList) do
+                            if type(memberData) == "table" then
+                                local targetUserString = string.lower(Config.MainAccount)
+                                local foundPlayer = Players:FindFirstChild(Config.MainAccount)
+                                local targetUserId = foundPlayer and foundPlayer.UserId
+
+                                if memberData[1] == targetUserId or (memberData[2] and string.lower(tostring(memberData[2])) == targetUserString) then
+                                    local newClanAllTime = tostring(clan[9] or cachedClanAllTimePoints)
+                                    local newClanSeason = tostring(clan[10] or cachedClanSeasonPoints)
+                                    local newMySeason = tostring(memberData[3] or cachedMySeasonPoints)
+                                    local newMyAllTime = tostring(memberData[4] or cachedMyAllTimePoints)
+
+                                    local currentMySeasonNum = tonumber(newMySeason) or 0
+                                    if not startingMySeasonPoints then
+                                        startingMySeasonPoints = currentMySeasonNum
+                                    end
+                                    pointsEarnedInServer = currentMySeasonNum - startingMySeasonPoints
+
+                                    local shouldLiveUpdate = false
+                                    if newMySeason ~= cachedMySeasonPoints or newMyAllTime ~= cachedMyAllTimePoints or newClanAllTime ~= cachedClanAllTimePoints then
+                                        if scriptReady then
+                                            shouldLiveUpdate = true
+                                        end
+                                    end
+
+                                    cachedClanAllTimePoints = newClanAllTime
+                                    cachedClanSeasonPoints = newClanSeason
+                                    cachedMySeasonPoints = newMySeason
+                                    cachedMyAllTimePoints = newMyAllTime
+
+                                    if shouldLiveUpdate then
+                                        sendWebhook(rounds, "Live Points Update")
+                                    end
+                                    return
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+end)
+
+task.spawn(function()
+    while task.wait(60) do
+        pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton1(Vector2.new(math.random(0, 100), math.random(0, 100)))
+            local char = LocalPlayer.Character
+            if char and char:FindFirstChildOfClass("Humanoid") then
+                char.Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+            end
+        end)
+    end
+end)
+
+local lastMessageTime = 0
+local debounceThreshold = 0.5
+
+LogService.MessageOut:Connect(function(message, messageType)
+    if not scriptReady then return end
+    if messageType == Enum.MessageType.MessageError then return end
+
+    local now = os.clock()
+    if now - lastMessageTime >= debounceThreshold then
+        lastMessageTime = now
+
+        if string.find(message, "LOAD PROGRESS") then
+            incrementRounds()
+        end
+
+        local msg = string.lower(message)
+        if (string.find(msg, "idle") or string.find(msg, "kicked")) and rounds > 0 and not isMain then
+            if not rejoining then
+                rejoining = true
+                notify("System", "Idle or disconnect mitigation triggered. Rejoining...", 5)
+                       safeTeleport()
+            end
+        end
+    end
+
+    if string.find(message, "SslConnectFail") then
+        if not rejoining then
+            rejoining = true
+            notify("Anti-Glitched Server", "Roblox SSL Connection Error Detected! Rejoining server...", 5)
+            task.wait(2)
+            safeTeleport()
+        end
+    end
+end)
+
+task.delay(10, function()
+    scriptReady = true
+    notify("System", "Script fully active. Role: " .. (isMain and "MAIN (Throwing)" or "ALT (Shoulder Only If Targeting Main)"), 4)
+
+    if isMain and Config.WebhookURL ~= "" and requestFunc then
+        local avatarUrl = "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=" .. tostring(LocalPlayer.UserId) .. "&size=150x150&format=Png&isCircular=false"
+        local finalIcon = ""
+
+        pcall(function()
+            local response = requestFunc({
+                Url = avatarUrl,
+                Method = "GET"
+            })
+            if response and response.Body then
+                local data = HttpService:JSONDecode(response.Body)
+                if data and data.data and data.data[1] and data.data[1].imageUrl then
+                    finalIcon = data.data[1].imageUrl
+                end
+            end
+        end)
+
+        local connectData = {
+            ["embeds"] = { {
+                ["title"] = "Boosting Tracker - Devloped by a Skid - Connected",
+                ["description"] = "Tracking initialized successfully for account: " .. LocalPlayer.Name,
+                ["thumbnail"] = finalIcon ~= "" and { ["url"] = finalIcon } or nil,
+                ["color"] = 16744429,
+                ["timestamp"] = os.date("!%Y-%m-%dT%H:%M:%SZ")
+            } }
+        }
+        pcall(function()
+            requestFunc({
+                Url = Config.WebhookURL,
+                Method = "POST",
+                Headers = { ["Content-Type"] = "application/json" },
+                Body = HttpService:JSONEncode(connectData)
+            })
+        end)
+    end
+end)
