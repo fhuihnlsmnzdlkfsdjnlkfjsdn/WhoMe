@@ -351,7 +351,6 @@ LogService.MessageOut:Connect(function(message, messageType)
             if not rejoining then
                 rejoining = true
                 notify("System", "Idle or disconnect mitigation triggered. Rejoining...", 5)
-                queueonteleport([[
                 safeTeleport()
             end
         end
