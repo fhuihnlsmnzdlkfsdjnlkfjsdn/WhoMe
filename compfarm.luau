@@ -283,11 +283,11 @@ local function incrementRounds()
             rejoining = true
             notify("Auto Rejoin", "Target rounds reached! Rejoining...", 5)
             task.wait(2)
-            queueonteleport([[
+            queueonteleport([[task.wait(0.5)
                         while true do
                     game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("comp")
                 end]])
-                game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("freeplay")
+                game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("classic")
         end
     end
 end
