@@ -287,7 +287,7 @@ local function incrementRounds()
                         while true do
                     game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("comp")
                 end]])
-                game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("classic")
+                game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("freeplay")
         end
     end
 end
