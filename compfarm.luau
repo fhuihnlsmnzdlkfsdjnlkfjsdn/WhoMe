@@ -61,12 +61,37 @@ local function leaveIfUnwhitelisted(player)
     LocalPlayer:Kick(message)
 end
 
-Players.PlayerAdded:Connect(leaveIfUnwhitelisted)
+local rTp = ReplicatedStorage:WaitForChild("Remotes")
+    :WaitForChild("RequestTeleport")
+
+local checkingInitialPlayers = true
+local queuedPlayers = {}
+
+Players.PlayerAdded:Connect(function(player)
+    if checkingInitialPlayers then
+        queuedPlayers[player] = true
+    else
+        leaveIfUnwhitelisted(player)
+    end
+end)
+
+if game.PlaceId == 15187771532
+    and Players:FindFirstChild(Config.MainAccount) == nil then
+    while true do
+    rTp:FireServer("comp")
+    end
+end
+
+task.wait(3)
 
 for _, player in ipairs(Players:GetPlayers()) do
     leaveIfUnwhitelisted(player)
 end
 
+checkingInitialPlayers = false
+for player in pairs(queuedPlayers) do
+    leaveIfUnwhitelisted(player)
+end
 local LocalHumanoid
 
 local cachedClanAllTimePoints = "0"
@@ -259,8 +284,9 @@ local function incrementRounds()
             notify("Auto Rejoin", "Target rounds reached! Rejoining...", 5)
             task.wait(2)
             queueonteleport([[
-                        task.wait(0.2)
-                    game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("comp")]])
+                        while true do
+                    game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("comp")
+                end]])
                 game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RequestTeleport"):FireServer("freeplay")
         end
     end
