@@ -61,8 +61,8 @@ local function leaveIfUnwhitelisted(player)
     LocalPlayer:Kick(message)
 end
 
-local rTp = ReplicatedStorage:WaitForChild("Remotes")
-    :WaitForChild("RequestTeleport")
+local setsettings = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("SetSettings")
+local rTp = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("RequestTeleport")
 
 local checkingInitialPlayers = true
 local queuedPlayers = {}
@@ -432,3 +432,14 @@ task.delay(10, function()
         end)
     end
 end)
+while true do
+setsettings:FireServer(
+    true,
+    false,
+    true,
+    false,
+    nil,
+    true
+)
+task.wait(5)
+end
